@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using ProductsService.Data;
 using ProductsService.DTOs;
 using ProductsService.Exceptions;
+using ProductsService.Models;
 
 namespace ProductsService.Services;
 
@@ -12,6 +13,40 @@ public class ProductionResultsService : IProductionResultsService
     public ProductionResultsService(ProductionDbContext db)
     {
         _db = db;
+    }
+
+    public async Task<List<ProductionResultsResponse>> GetByClientIdAsync(
+        string clientId,
+        CancellationToken cancellationToken)
+    {
+        var normalizedClientId = clientId.Trim();
+
+        var rows = await _db.StageRecords
+            .FromSqlInterpolated($"""
+                SELECT
+                    row_no,
+                    prop_code,
+                    client,
+                    thrust,
+                    standard_thrust,
+                    overall_efficiency,
+                    standard_overall_efficiency,
+                    max_vibrations,
+                    standard_max_vibrations,
+                    blade_weight,
+                    standard_weight,
+                    static_balanced,
+                    standard_balanced,
+                    aesthetics,
+                    standard_aesthetics
+                FROM nw_prod.prop_central
+                WHERE lower(client) = lower({normalizedClientId})
+                ORDER BY row_no
+                """)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(row => ToResponse(row, normalizedClientId)).ToList();
     }
 
   public async Task<ProductionResultsResponse?> GetByPropIdAsync(
@@ -58,12 +93,18 @@ public class ProductionResultsService : IProductionResultsService
             "More than one production record exists for this prop ID and client ID.");
     }
 
-    var row = rows[0];
+    return ToResponse(rows[0], normalizedClientId, normalizedPropId);
+}
 
-    return new ProductionResultsResponse
+    private static ProductionResultsResponse ToResponse(
+        ProductionStageRecord row,
+        string fallbackClientId,
+        string? fallbackPropId = null)
     {
-        PropId = row.PropCode ?? normalizedPropId,
-        ClientId = row.Client ?? normalizedClientId,
+        return new ProductionResultsResponse
+    {
+        PropId = row.PropCode ?? fallbackPropId ?? string.Empty,
+        ClientId = row.Client ?? fallbackClientId,
         Testing = new TestingResults
         {
             Thrust = row.Thrust,

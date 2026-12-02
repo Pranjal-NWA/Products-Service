@@ -54,4 +54,29 @@ public class ProductionResultsController : ControllerBase
             return StatusCode(ex.StatusCode, new { error = ex.Message });
         }
     }
+
+    [HttpGet("list")]
+    public async Task<ActionResult<List<ProductionResultsResponse>>> GetByClient(
+        [FromQuery(Name = "client_id")] string? clientId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(clientId))
+            return BadRequest(new { error = "client_id is required" });
+
+        var normalizedClientId = clientId.Trim();
+        if (normalizedClientId.Length > MaxIdLength)
+            return BadRequest(new { error = "client_id is too long" });
+
+        try
+        {
+            var results = await _service.GetByClientIdAsync(
+                normalizedClientId,
+                cancellationToken);
+            return Ok(results);
+        }
+        catch (ApiException ex)
+        {
+            return StatusCode(ex.StatusCode, new { error = ex.Message });
+        }
+    }
 }
